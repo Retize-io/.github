@@ -57,7 +57,8 @@ permissions:
 jobs:
   update:
     name: Update
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
     environment: ${{ inputs.environment }}
     concurrency:
       group: retize-core-${{ inputs.branch }}
@@ -95,6 +96,16 @@ jobs:
           PROMOTION_BRANCH: promotion/${{ github.repository }}/${{ github.run_id }}-${{ github.run_attempt }}
         shell: bash
         run: git switch -c "$PROMOTION_BRANCH"
+
+      - name: Install yq
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/yq" \
+            "https://github.com/mikefarah/yq/releases/download/v4.55.1/yq_linux_amd64"
+          echo "6e92be74575f4a03255b0aff9f7fcba37071a26c955387d4f62ca21ed4e190e9  $RUNNER_TEMP/yq" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/yq"
 
       - name: Update image values
         working-directory: retize-core
@@ -171,39 +182,17 @@ jobs:
 
             export REPOSITORY="$image_repository"
             export TAG="$image_tag"
-            existing_repository="$(docker run --rm \
-              --volume "$PWD:/work" \
-              --workdir /work \
-              --entrypoint yq \
-              mikefarah/yq:4-githubaction@sha256:e1b8c865f299ea6b02910a7ddf147d5d431244d4cc116f89c2148c9f53822906 \
-              eval -r "${yq_path}.repository // \"\"" "$VALUES_FILE")"
-            existing_tag="$(docker run --rm \
-              --volume "$PWD:/work" \
-              --workdir /work \
-              --entrypoint yq \
-              mikefarah/yq:4-githubaction@sha256:e1b8c865f299ea6b02910a7ddf147d5d431244d4cc116f89c2148c9f53822906 \
-              eval -r "${yq_path}.tag // \"\"" "$VALUES_FILE")"
+            existing_repository="$("$RUNNER_TEMP/yq" eval -r "${yq_path}.repository // \"\"" "$VALUES_FILE")"
+            existing_tag="$("$RUNNER_TEMP/yq" eval -r "${yq_path}.tag // \"\"" "$VALUES_FILE")"
             if [ -z "$existing_repository" ] || [ -z "$existing_tag" ]; then
               echo "Image object with repository and tag was not found at: $value_path (repository='$existing_repository', tag='$existing_tag')" >&2
               exit 1
             fi
 
-            docker run --rm \
-              --volume "$PWD:/work" \
-              --workdir /work \
-              --env REPOSITORY \
-              --env TAG \
-              --entrypoint yq \
-              mikefarah/yq:4-githubaction@sha256:e1b8c865f299ea6b02910a7ddf147d5d431244d4cc116f89c2148c9f53822906 \
-              eval -i "${yq_path}.repository = strenv(REPOSITORY) | ${yq_path}.tag = strenv(TAG)" "$VALUES_FILE"
+            "$RUNNER_TEMP/yq" eval -i "${yq_path}.repository = strenv(REPOSITORY) | ${yq_path}.tag = strenv(TAG)" "$VALUES_FILE"
           done <<< "$IMAGE_MAPPINGS"
 
-          docker run --rm \
-            --volume "$PWD:/work" \
-            --workdir /work \
-            --entrypoint yq \
-            mikefarah/yq:4-githubaction@sha256:e1b8c865f299ea6b02910a7ddf147d5d431244d4cc116f89c2148c9f53822906 \
-            eval '.' "$VALUES_FILE" >/dev/null
+          "$RUNNER_TEMP/yq" eval '.' "$VALUES_FILE" >/dev/null
           git diff --check
 
       - name: Commit and push changes
