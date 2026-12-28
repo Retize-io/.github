@@ -19,6 +19,11 @@ on:
         description: Image reference to deploy, e.g. ghcr.io/retize-io/my-api:sha-abc1234.
         type: string
         required: true
+      runs-on:
+        description: Runner label for the notify job.
+        type: string
+        required: false
+        default: ubuntu-slim
       approval-url:
         description: Pull request or workflow URL where approval should happen.
         type: string
@@ -34,7 +39,7 @@ permissions:
 jobs:
   notify:
     name: Send
-    runs-on: ubuntu-slim
+    runs-on: ${{ inputs['runs-on'] }}
     timeout-minutes: 10
     steps:
       - name: Send Discord approval embed

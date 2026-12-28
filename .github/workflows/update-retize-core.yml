@@ -32,6 +32,11 @@ on:
         type: boolean
         required: false
         default: false
+      runs-on:
+        description: Runner label for the update job.
+        type: string
+        required: false
+        default: ubuntu-slim
       github-app-client-id:
         description: GitHub App client ID installed on retize-core.
         type: string
@@ -57,7 +62,7 @@ permissions:
 jobs:
   update:
     name: Update
-    runs-on: ubuntu-slim
+    runs-on: ${{ inputs['runs-on'] }}
     timeout-minutes: 15
     environment: ${{ inputs.environment }}
     concurrency:
